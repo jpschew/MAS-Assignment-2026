@@ -1,6 +1,7 @@
 # Assignment Completion Plan
 
 ## Already Done
+
 - [x] All 4 backend API endpoints (`/documents`, `/ingest`, `/search`, `/ask`)
 - [x] Elasticsearch BM25 keyword retrieval
 - [x] Redis Vector semantic retrieval (KNN with COSINE distance)
@@ -18,6 +19,7 @@
 ## Steps To Complete
 
 ### Step 1: Fix PDF Text Extraction (Critical Bug)
+
 - [ ] Add `PyPDF2` or `pdfplumber` to `backend/pyproject.toml`
 - [ ] Update `POST /api/documents` in `backend/app/api/documents.py` to detect `.pdf` files and extract text instead of raw UTF-8 decode
 - [ ] Test with `dataset/5th_enf_report_2023_2024.pdf`
@@ -29,6 +31,7 @@
 ---
 
 ### Step 2: Add Search & Ask API Functions to Frontend
+
 - [ ] Add `searchDocuments(query, mode, top_k)` to `frontend/src/api.ts` — POST to `/api/search`
 - [ ] Add `askQuestion(question, mode, top_k)` to `frontend/src/api.ts` — POST to `/api/ask`
 
@@ -39,6 +42,7 @@
 ---
 
 ### Step 3: Build the Search Page
+
 - [ ] Create `frontend/src/pages/SearchPage.tsx`
 - [ ] Add text input for query
 - [ ] Add dropdown for mode (`keyword` / `semantic` / `hybrid`)
@@ -52,6 +56,7 @@
 ---
 
 ### Step 4: Build the Ask Page
+
 - [ ] Create `frontend/src/pages/AskPage.tsx`
 - [ ] Add text input for question
 - [ ] Add mode and top_k controls
@@ -65,6 +70,7 @@
 ---
 
 ### Step 5: Add Routing to App
+
 - [ ] Add navigation (tabs or nav bar) to `frontend/src/App.tsx`
 - [ ] Wire up Upload, Search, and Ask pages so all three are accessible
 
@@ -75,6 +81,7 @@
 ---
 
 ### Step 6: Write Deliverable Notes
+
 - [ ] Explain chunking choice — paragraph-based splitting at ~900 chars with 120-char overlap
 - [ ] Explain how hybrid merge works — RRF with k=60, dual-fetch, score fusion
 - [ ] Explain what you would improve next — real embeddings, LLM for answers, PDF table extraction, evaluation against `eval_questions.jsonl`, caching, etc.
@@ -87,14 +94,14 @@
 
 ## Priority Order
 
-| Priority | Step | Effort | Impact |
-|----------|------|--------|--------|
-| 1 | Step 1 — PDF extraction | Medium | Critical — dataset is unusable without it |
-| 2 | Step 2 — API functions | Low | Prerequisite for Steps 3-4 |
-| 3 | Step 3 — Search page | Medium | Core requirement |
-| 4 | Step 4 — Ask page | Medium | Core requirement |
-| 5 | Step 5 — Routing | Low | Ties the UI together |
-| 6 | Step 6 — Notes | Low | Required deliverable |
+| Priority | Step                    | Effort | Impact                                    |
+| -------- | ----------------------- | ------ | ----------------------------------------- |
+| 1        | Step 1 — PDF extraction | Medium | Critical — dataset is unusable without it |
+| 2        | Step 2 — API functions  | Low    | Prerequisite for Steps 3-4                |
+| 3        | Step 3 — Search page    | Medium | Core requirement                          |
+| 4        | Step 4 — Ask page       | Medium | Core requirement                          |
+| 5        | Step 5 — Routing        | Low    | Ties the UI together                      |
+| 6        | Step 6 — Notes          | Low    | Required deliverable                      |
 
 ---
 
@@ -105,6 +112,7 @@
 **Modified: `backend/pyproject.toml`**
 
 Before:
+
 ```toml
 dependencies = [
   "fastapi>=0.110",
@@ -118,6 +126,7 @@ dependencies = [
 ```
 
 After:
+
 ```toml
 dependencies = [
   "fastapi>=0.110",
@@ -134,6 +143,7 @@ dependencies = [
 **Modified: `backend/app/api/documents.py`**
 
 Before (imports):
+
 ```python
 from __future__ import annotations
 
@@ -142,6 +152,7 @@ from pydantic import BaseModel, Field
 ```
 
 After (imports):
+
 ```python
 from __future__ import annotations
 
@@ -153,6 +164,7 @@ from PyPDF2 import PdfReader
 ```
 
 Before (file upload handler):
+
 ```python
 if file is not None:
     data = await file.read()
@@ -164,6 +176,7 @@ if file is not None:
 ```
 
 After (file upload handler):
+
 ```python
 if file is not None:
     data = await file.read()
@@ -177,4 +190,109 @@ if file is not None:
         content = data.decode("utf-8", errors="replace")
     doc_id = create_document(filename=filename, content=content)
     return {"doc_id": doc_id}
+```
+
+### Step 2: Add Search & Ask API Functions to Frontend
+
+**Modified: `frontend/src/api.ts`**
+
+Before (full file):
+
+```typescript
+const API_BASE =
+  (import.meta as any).env?.VITE_API_BASE ?? "http://localhost:8000/api";
+
+export async function listDocuments() {
+  const r = await fetch(`${API_BASE}/documents`);
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+export async function uploadDocument(file: File) {
+  const fd = new FormData();
+  fd.append("file", file);
+
+  const r = await fetch(`${API_BASE}/documents`, {
+    method: "POST",
+    body: fd,
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{ doc_id: string }>;
+}
+
+export async function ingestDocument(docId: string) {
+  const r = await fetch(`${API_BASE}/documents/${docId}/ingest`, {
+    method: "POST",
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<{ doc_id: string; chunks_indexed: number }>;
+}
+```
+
+After (appended types and functions):
+
+**Why export the interfaces?** The page components (SearchPage, AskPage) for Step 3 and 4 need to import
+these types to properly type their component state, e.g. `useState<SearchResult[]>([])`.
+Without exporting, the components would have to use `any`, losing TypeScript's type
+checking and autocomplete benefits.
+
+```typescript
+// ... existing code above unchanged ...
+
+export type Mode = "keyword" | "semantic" | "hybrid";
+
+export interface SearchResult {
+  doc_id: string;
+  chunk_id: string;
+  score: number;
+  snippet: string;
+  mode: Mode;
+}
+
+export interface SearchResponse {
+  query: string;
+  mode: Mode;
+  results: SearchResult[];
+}
+
+export interface Citation {
+  doc_id: string;
+  chunk_id: string;
+  snippet: string;
+}
+
+export interface AskResponse {
+  question: string;
+  mode: Mode;
+  answer: string;
+  citations: Citation[];
+}
+
+export async function searchDocuments(
+  query: string,
+  mode: Mode = "hybrid",
+  top_k: number = 10,
+) {
+  const r = await fetch(`${API_BASE}/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, mode, top_k }),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<SearchResponse>;
+}
+
+export async function askQuestion(
+  question: string,
+  mode: Mode = "hybrid",
+  top_k: number = 6,
+) {
+  const r = await fetch(`${API_BASE}/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question, mode, top_k }),
+  });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json() as Promise<AskResponse>;
+}
 ```
