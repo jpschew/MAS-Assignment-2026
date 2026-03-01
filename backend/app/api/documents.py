@@ -1,8 +1,11 @@
 \
 from __future__ import annotations
 
+import io
+
 from fastapi import APIRouter, File, UploadFile, HTTPException
 from pydantic import BaseModel, Field
+from PyPDF2 import PdfReader
 
 from app.schemas import DocumentCreateResponse, DocumentListResponse, IngestResponse
 from app.services.ingest import create_document, ingest_document, list_documents
@@ -26,8 +29,13 @@ async def upload_document(file: UploadFile | None = File(default=None), body: Te
         data = await file.read()
         if len(data) > 5 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="File too large (max 5MB).")
-        content = data.decode("utf-8", errors="replace")
-        doc_id = create_document(filename=file.filename or "upload.txt", content=content)
+        filename = file.filename or "upload.txt"
+        if filename.lower().endswith(".pdf"):
+            reader = PdfReader(io.BytesIO(data))
+            content = "\n\n".join(page.extract_text() or "" for page in reader.pages)
+        else:
+            content = data.decode("utf-8", errors="replace")
+        doc_id = create_document(filename=filename, content=content)
         return {"doc_id": doc_id}
 
     doc_id = create_document(filename=body.filename, content=body.content)
