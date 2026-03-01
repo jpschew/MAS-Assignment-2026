@@ -95,3 +95,86 @@
 | 4 | Step 4 — Ask page | Medium | Core requirement |
 | 5 | Step 5 — Routing | Low | Ties the UI together |
 | 6 | Step 6 — Notes | Low | Required deliverable |
+
+---
+
+## Changelog
+
+### Step 1: Fix PDF Text Extraction
+
+**Modified: `backend/pyproject.toml`**
+
+Before:
+```toml
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "pydantic>=2.6",
+  "python-multipart>=0.0.9",
+  "numpy>=1.24",
+  "elasticsearch>=8.11.0",
+  "redis>=5.0.0",
+]
+```
+
+After:
+```toml
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn[standard]>=0.27",
+  "pydantic>=2.6",
+  "python-multipart>=0.0.9",
+  "numpy>=1.24",
+  "elasticsearch>=8.11.0",
+  "redis>=5.0.0",
+  "PyPDF2>=3.0.0",
+]
+```
+
+**Modified: `backend/app/api/documents.py`**
+
+Before (imports):
+```python
+from __future__ import annotations
+
+from fastapi import APIRouter, File, UploadFile, HTTPException
+from pydantic import BaseModel, Field
+```
+
+After (imports):
+```python
+from __future__ import annotations
+
+import io
+
+from fastapi import APIRouter, File, UploadFile, HTTPException
+from pydantic import BaseModel, Field
+from PyPDF2 import PdfReader
+```
+
+Before (file upload handler):
+```python
+if file is not None:
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File too large (max 5MB).")
+    content = data.decode("utf-8", errors="replace")
+    doc_id = create_document(filename=file.filename or "upload.txt", content=content)
+    return {"doc_id": doc_id}
+```
+
+After (file upload handler):
+```python
+if file is not None:
+    data = await file.read()
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="File too large (max 5MB).")
+    filename = file.filename or "upload.txt"
+    if filename.lower().endswith(".pdf"):
+        reader = PdfReader(io.BytesIO(data))
+        content = "\n\n".join(page.extract_text() or "" for page in reader.pages)
+    else:
+        content = data.decode("utf-8", errors="replace")
+    doc_id = create_document(filename=filename, content=content)
+    return {"doc_id": doc_id}
+```
