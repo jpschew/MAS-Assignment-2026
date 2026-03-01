@@ -5,7 +5,7 @@
 - [x] All 4 backend API endpoints (`/documents`, `/ingest`, `/search`, `/ask`)
 - [x] Elasticsearch BM25 keyword retrieval
 - [x] Redis Vector semantic retrieval (KNN with COSINE distance)
-- [x] Hybrid RRF fusion
+- [x] Hybrid Reciprocal Rank Fusion (RRF) fusion
 - [x] Chunking with overlap (`chunk_text`)
 - [x] Deterministic hash-based embeddings (`embed_hash`)
 - [x] Prompt injection guardrail (`_sanitize_context`)
@@ -83,7 +83,7 @@
 ### Step 6: Write Deliverable Notes
 
 - [ ] Explain chunking choice — paragraph-based splitting at ~900 chars with 120-char overlap
-- [ ] Explain how hybrid merge works — RRF with k=60, dual-fetch, score fusion
+- [ ] Explain how hybrid merge works — Reciprocal Rank Fusion (RRF) with k=60, dual-fetch, score fusion
 - [ ] Explain what you would improve next — real embeddings, LLM for answers, PDF table extraction, evaluation against `eval_questions.jsonl`, caching, etc.
 
 **Why:** This is an explicit deliverable in `ASSIGNMENT.md`. Evaluators want to see you understand the tradeoffs and can articulate what's happening under the hood.
@@ -628,3 +628,21 @@ export default function App() {
 - Tabs defined as a typed array for easy iteration — adding a new tab is just one entry
 - Active tab highlighted with blue bottom border and light blue background
 - Each page component is conditionally rendered (unmounted when not active), keeping state isolated per tab
+
+### Step 6: Write Deliverable Notes
+
+**Created: `docs/NOTES.md`**
+
+This file did not exist before. Contains three sections as required by `ASSIGNMENT.md`:
+
+1. **Chunking Choice** — explains paragraph-based splitting at ~900 chars with 120-char overlap,
+   why paragraph boundaries preserve semantic coherence, and why this chunk size balances precision
+   with context
+2. **How Hybrid Merge Works** — step-by-step walkthrough of Reciprocal Rank Fusion (RRF) fusion: over-fetch from both
+   sources, score by rank with `1/(k + rank + 1)`, sum scores for overlapping chunks, sort and
+   truncate. Explains why k=60 and why Reciprocal Rank Fusion (RRF) is score-agnostic
+3. **What I Would Improve Next** — real embeddings, LLM answers, better PDF extraction,
+   automated evaluation against `eval_questions.jsonl`, caching, chunk metadata, better
+   prompt injection guards, authentication
+
+Each section includes references for further reading.
