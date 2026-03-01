@@ -559,3 +559,72 @@ export default function AskPage() {
 - Citations show `[index]`, `doc_id`, `chunk_id` in the header, with a `▲`/`▼` indicator
 - Answer displayed in a blue-tinted box to visually separate it from citations
 - top_k defaults to 6, max 20 (matching backend `AskRequest` schema limits)
+
+### Step 5: Add Routing to App
+
+**Modified: `frontend/src/App.tsx`**
+
+Before:
+
+```typescript
+import React from "react";
+import UploadPage from "./pages/UploadPage";
+
+export default function App() {
+  return <UploadPage />;
+}
+```
+
+After:
+
+```typescript
+import React, { useState } from "react";
+import UploadPage from "./pages/UploadPage";
+import SearchPage from "./pages/SearchPage";
+import AskPage from "./pages/AskPage";
+
+type Tab = "upload" | "search" | "ask";
+
+const tabs: { key: Tab; label: string }[] = [
+  { key: "upload", label: "Upload & Ingest" },
+  { key: "search", label: "Search" },
+  { key: "ask", label: "Ask" },
+];
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<Tab>("upload");
+
+  return (
+    <div>
+      <nav style={{ display: "flex", gap: 0, borderBottom: "2px solid #ddd", fontFamily: "system-ui, sans-serif" }}>
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            onClick={() => setActiveTab(t.key)}
+            style={{
+              padding: "10px 20px",
+              border: "none",
+              borderBottom: activeTab === t.key ? "2px solid #0066cc" : "2px solid transparent",
+              background: activeTab === t.key ? "#f0f7ff" : "transparent",
+              fontWeight: activeTab === t.key ? 600 : 400,
+              cursor: "pointer",
+              fontSize: 14,
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      {activeTab === "upload" && <UploadPage />}
+      {activeTab === "search" && <SearchPage />}
+      {activeTab === "ask" && <AskPage />}
+    </div>
+  );
+}
+```
+
+**Key decisions:**
+- Used simple tab-based navigation with `useState` instead of adding `react-router-dom` — keeps dependencies minimal and matches the existing inline-styling convention
+- Tabs defined as a typed array for easy iteration — adding a new tab is just one entry
+- Active tab highlighted with blue bottom border and light blue background
+- Each page component is conditionally rendered (unmounted when not active), keeping state isolated per tab
