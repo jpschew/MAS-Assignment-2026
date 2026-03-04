@@ -92,6 +92,17 @@
 
 ---
 
+### Step 7: Add Kibana to Docker Compose
+
+- [ ] Add Kibana service to `docker-compose.yml` with matching ES version (8.12.2)
+- [ ] Configure it to connect to the Elasticsearch container
+
+**Why:** Elasticsearch does not come with a built-in UI — it only exposes a REST API (the JSON response at `localhost:9200`). Adding Kibana provides a visual interface for browsing indexed data, running queries via **Dev Tools**, and debugging search results. This is useful during development and testing but is not required for the assignment.
+
+**Files:** `docker-compose.yml`
+
+---
+
 ## Priority Order
 
 | Priority | Step                    | Effort | Impact                                    |
@@ -102,6 +113,7 @@
 | 4        | Step 4 — Ask page       | Medium | Core requirement                          |
 | 5        | Step 5 — Routing        | Low    | Ties the UI together                      |
 | 6        | Step 6 — Notes          | Low    | Required deliverable                      |
+| 7        | Step 7 — Kibana         | Low    | Dev tool — ES has no built-in UI          |
 
 ---
 
@@ -646,3 +658,55 @@ This file did not exist before. Contains three sections as required by `ASSIGNME
    prompt injection guards, authentication
 
 Each section includes references for further reading.
+
+### Step 7: Add Kibana to Docker Compose
+
+**Modified: `docker-compose.yml`**
+
+Elasticsearch only exposes a REST API and does not have a built-in UI. To browse indexed data
+visually and run queries interactively, we add Kibana as a dev tool.
+
+Before (no Kibana service):
+
+```yaml
+services:
+  elasticsearch:
+    platform: linux/amd64
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
+    # ...
+
+  redis:
+    image: redis/redis-stack:7.2.0-v13
+    # ...
+```
+
+After (Kibana added between elasticsearch and redis):
+
+```yaml
+services:
+  elasticsearch:
+    platform: linux/amd64
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.12.2
+    # ...
+
+  kibana:
+    platform: linux/amd64
+    image: docker.elastic.co/kibana/kibana:8.12.2
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+
+  redis:
+    image: redis/redis-stack:7.2.0-v13
+    # ...
+```
+
+**Key decisions:**
+- Version pinned to `8.12.2` to match the Elasticsearch container version
+- `platform: linux/amd64` added for Apple Silicon compatibility (same as Elasticsearch)
+- `depends_on` with `service_healthy` ensures Kibana only starts after ES is ready
+- Accessible at `http://localhost:5601` — use **Dev Tools** to run queries against ES
