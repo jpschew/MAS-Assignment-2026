@@ -18,7 +18,7 @@ export default function AskPage() {
     setExpanded(new Set());
     try {
       const data = await askQuestion(question, mode, topK);
-      setAnswer(data.answer);
+      setAnswer(data.answer.replace(/\\n/g, "\n"));
       setCitations(data.citations);
     } catch (e: any) {
       setErr(String(e?.message ?? e));
