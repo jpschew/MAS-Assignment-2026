@@ -1,5 +1,17 @@
 # Design Notes
 
+## Table of Contents
+
+- [1. Chunking Choice](#1-chunking-choice)
+- [2. How Hybrid Merge Works](#2-how-hybrid-merge-works)
+- [3. BM25 Scoring — How Keyword Search Ranks Results](#3-bm25-scoring--how-keyword-search-ranks-results)
+- [4. What I Would Improve Next](#4-what-i-would-improve-next)
+- [5. How I Feel About the Adoption of AI in the Work Environment](#5-how-i-feel-about-the-adoption-of-ai-in-the-work-environment)
+- [6. Motivation to Join MAS](#6-motivation-to-join-mas)
+- [7. Thoughts on One Year Contract Role](#7-thoughts-on-one-year-contract-role)
+
+---
+
 ## 1. Chunking Choice
 
 ### What it does
@@ -26,6 +38,32 @@ using a **paragraph-based** strategy:
 - **120-character overlap prevents information loss at boundaries.** When a concept spans two
   paragraphs, the overlap ensures the connecting context appears in both chunks. This is
   especially important for questions whose answer sits right at a chunk boundary.
+
+### Other Chunking Strategies
+
+**Fixed-Size Chunking** — Split by character/token count regardless of content boundaries (e.g., every 500 characters). Simple and predictable, but cuts mid-sentence/mid-paragraph which breaks meaning.
+
+**Sentence-Based Chunking** — Split on sentence boundaries, then group N sentences per chunk. Never cuts mid-sentence, but sentence lengths vary so chunk sizes are uneven.
+
+**Semantic Chunking** — Use an embedding model to detect topic shifts. Compare consecutive sentences' embeddings — when similarity drops below a threshold, start a new chunk. Chunks are semantically coherent, but slow (needs embedding model at chunking time).
+
+**Recursive Character Splitting (LangChain's approach)** — Try splitting by the most meaningful separator first, then fall back: double newline → single newline → sentence → space → character. Respects document structure hierarchically, still content-agnostic but smarter about where to cut.
+
+**Document Structure-Based** — Use the document's own structure: PDF split by page, HTML by `<section>` tags, Markdown by headings. Aligns with how the author organized content, but not all documents have clear structure.
+
+**Agentic/Proposition-Based Chunking** — Use an LLM to decompose text into standalone propositions (self-contained facts). E.g., "MAS imposed a $2.5M fine on SAFS for AML breaches in 2024" becomes three separate propositions. Highest retrieval precision, but expensive and slow (LLM call per chunk).
+
+| Strategy | Quality | Speed | Complexity |
+|---|---|---|---|
+| Fixed-size | Low | Fast | Simple |
+| Sentence-based | Medium | Fast | Simple |
+| Paragraph-based (ours) | Good | Fast | Simple |
+| Recursive character | Good | Fast | Medium |
+| Semantic | High | Slow | Medium |
+| Document structure | High | Fast | Medium |
+| Proposition/Agentic | Highest | Very slow | High |
+
+Our paragraph-based approach is a solid middle ground — good quality without the complexity or latency of semantic/agentic methods.
 
 ### References
 
@@ -119,7 +157,76 @@ proposed in the original RRF paper and is widely used as a sensible default.
 
 ---
 
-## 3. What I Would Improve Next
+## 3. BM25 Scoring — How Keyword Search Ranks Results
+
+Elasticsearch uses BM25 (Best Matching 25) to score how relevant a document is to a search query. It's built on two concepts: **TF** and **IDF**.
+
+### Term Frequency (TF)
+
+How many times a word appears in **this specific document**. The more it appears, the more likely this document is about that word.
+
+```
+Document: "The cat sat on the cat bed"
+
+TF("cat") = 2  (appears twice)
+TF("sat") = 1  (appears once)
+TF("the") = 2  (appears twice)
+```
+
+### Inverse Document Frequency (IDF)
+
+How rare a word is across **all documents**. If a word appears in many documents, it's common and less useful for ranking (low IDF). If it appears in few documents, it's rare and more useful (high IDF).
+
+```
+1000 documents total
+
+"the"   appears in 990 docs → IDF = low   (common, not useful for ranking)
+"cat"   appears in 50 docs  → IDF = medium
+"cyber" appears in 10 docs  → IDF = high  (rare, very useful for ranking)
+```
+
+The word "inverse" literally means: **the more documents contain the word, the less it's worth.**
+
+IDF formula: `IDF(term) = ln(1 + (N - n + 0.5) / (n + 0.5))`
+- N = total documents
+- n = documents containing the term
+
+### Why Combine TF and IDF?
+
+TF alone is bad — "the" appears many times in every document but tells you nothing. IDF alone is bad — "cyber" might be rare but only appears once in a document that's not really about cyber. Together:
+
+```
+TF × IDF = how important this word is to THIS document
+
+"the":   TF=2 × IDF=low   = low score   (common word, ignore it)
+"cyber": TF=3 × IDF=high  = high score  (rare word, appears a lot → this doc is about cyber)
+```
+
+### BM25 Formula
+
+```
+score(term, doc) = IDF(term) × (TF × (k1 + 1)) / (TF + k1 × (1 - b + b × (docLength / avgDocLength)))
+```
+
+Where:
+- `TF` = how many times the term appears in this document
+- `IDF` = how rare the term is across all documents
+- `docLength` = length of this document
+- `avgDocLength` = average length across all documents
+- `k1` (default 1.2) = controls TF saturation (how quickly extra occurrences stop mattering)
+- `b` (default 0.75) = controls how much document length affects the score
+
+BM25 improves on simple TF × IDF in two ways:
+
+1. **TF saturation** — the 10th occurrence of a word doesn't help as much as the 1st. The formula has diminishing returns so TF doesn't grow linearly.
+
+2. **Document length normalization** — a match in a short document (more focused) scores higher than the same match in a long document (likely a passing mention). This comes from `docLength / avgDocLength` in the denominator — longer documents get a larger denominator, which lowers the score.
+
+For multiple search terms, the final score = sum of each term's BM25 score.
+
+---
+
+## 4. What I Would Improve Next
 
 ### Replace hash embeddings with a real model
 
@@ -155,3 +262,44 @@ parameters.
 - **Better prompt injection guardrails** — the current regex-based filter only catches one
   pattern; a more robust approach would sanitize or sandbox all retrieved context
 - **Authentication** — add API key or session-based auth for production use
+
+---
+
+## 5. How I Feel About the Adoption of AI in the Work Environment
+
+I'm generally positive about AI adoption in the workplace. I see it as a tool that augments human capabilities rather than replaces them.
+
+### Benefits
+
+- **Automates repetitive tasks** so we can focus on higher-value work
+- **Speeds up research, code review, and documentation** — for example, in this project I used AI to help understand the codebase, generate documentation, and debug issues
+- **Improves accessibility** — enables people without deep specialization to explore and understand complex domains more quickly
+
+### Concerns
+
+- **Data privacy and security** — sensitive data (especially in financial/regulatory contexts) must be handled carefully when using AI tools
+- **Over-reliance without understanding** — it's important to understand the underlying logic rather than blindly trusting AI outputs
+- **Need for human oversight** — AI can hallucinate or produce incorrect results, so validation is essential
+- **Impact on certain job roles** — some roles may be displaced, requiring reskilling and adaptation
+
+### My Takeaway
+
+The key is using AI as a **co-pilot, not auto-pilot**. We still need to validate outputs, understand the fundamentals, and apply critical thinking. People who learn to work effectively with AI will have a significant advantage.
+
+In the context of MAS and regulatory work, AI can be particularly useful for document analysis, fraud detection, and compliance monitoring — but the final decisions and accountability must remain with humans
+
+---
+
+## 6. Motivation to Join MAS
+
+I've been looking for roles where I can apply AI to real problems. When I saw this role at MAS, it stood out because the work involves things like document search, large-scale data analysis, and NLP — not just AI for the sake of AI. The take-home assignment also gave me a good sense of what the team actually works on, and I enjoyed building it.
+
+---
+
+## 7. Thoughts on One Year Contract Role
+
+"I'm open to it. One year is enough time to contribute meaningfully and deliver real results. And if the work is good and the fit is right, I'd hope there's opportunity to continue beyond that."
+
+If pressed ("would you leave if a permanent role came along?"):
+
+"My focus is on finding the right work and team. If I'm doing meaningful work here, that matters more to me than the label on the contract."
