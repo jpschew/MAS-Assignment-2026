@@ -1,4 +1,3 @@
-\
 from __future__ import annotations
 
 import glob
@@ -18,7 +17,9 @@ def main():
             continue
         name = os.path.basename(fp)
         with open(fp, "rb") as f:
-            r = requests.post(f"{API}/documents", files={"file": (name, f, "text/plain")})
+            r = requests.post(
+                f"{API}/documents", files={"file": (name, f, "text/plain")}
+            )
             r.raise_for_status()
             doc_id = r.json()["doc_id"]
         r2 = requests.post(f"{API}/documents/{doc_id}/ingest")
